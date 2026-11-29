@@ -113,6 +113,20 @@ sidbg 1 DB decry /userconfig/cfg/db_user_cfg.xml
 - 若设备已因多次失败进入延时校验，请静默等待 10~30 分钟再试，不要继续重试
 - 首次在真机上运行时建议加 `--mode web` 只做只读探测，确认流程后再开启 `--enable-telnet`
 
+## 华为（ssmp / CtcApp）流程
+
+依据 issue #18 的实测（联通 WO-27s）：
+
+```bash
+python3 -m ontkit huawei -H 192.168.1.1
+```
+
+1. 探测入口：`/cu.html`（管理员）vs `/`（用户），看页面文案
+2. `POST /asp/GetRandCount.asp` 取 token
+3. `POST /login.cgi`：`UserName` + `PassWord=base64(明文)` + `x.X_HW_Token`
+4. 用 `/CtcApp/preindex.asp` 是否可读判断成败（不能看 login.cgi 响应）
+5. 联通默认：`CUAdmin / CUAdmin` @ `/cu.html`
+
 ## 烽火（FiberHome）流程
 
 公开实操来源：[阿凡博客 · 烽火光猫 HG6042A1](https://blog.iafan.com/post-6.html)

@@ -167,16 +167,25 @@ def cmd_huawei(a):
     log("INFO", "华为系流程  目标 %s:%d" % (a.host, a.port))
     w = huawei.HuaweiWeb(a.host, a.port)
     w.fingerprint()
+    entry, kind = w.detect_entry()
 
     got = None
     if a.user and a.password:
-        if w.login(a.user, a.password):
-            got = (a.user, a.password)
+        res = w.login(a.user, a.password, entry)
+        if res == "denied_entry":
+            other = "/" if entry == "/cu.html" else "/cu.html"
+            log("INFO", "该账号不允许从 %s 登录，换 %s 再试一次" % (entry, other))
+            res = w.login(a.user, a.password, other)
+            if res == "ok":
+                entry = other
+        if res == "ok":
+            got = (a.user, a.password, entry)
     if not got and a.mode in ("web", "both"):
         got = w.try_default_accounts()
     if not got:
         log("WARN", "Web 未登录成功，后续步骤可能受限")
-        log("HINT", "联通/部分华为定制版的管理入口是 http://%s/cu.html（不是 /），可先试这个" % a.host)
+        log("HINT", "联通系超管入口是 http://%s/cu.html（/ 是普通用户页），默认 CUAdmin/CUAdmin" % a.host)
+        log("HINT", "若超管口令被改且设备未注册，可用普通账号执行「恢复默认配置」回到出厂口令")
 
     if a.mode in ("web", "both"):
         w.enable_telnet()

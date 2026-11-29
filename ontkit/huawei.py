@@ -1,33 +1,42 @@
 # -*- coding: utf-8 -*-
-"""华为系（ssmp 框架）：Web 登录、开启 Telnet、shell 登录。
+"""华为系（ssmp / CtcApp）：Web 登录、开启 Telnet、shell 登录。
 
-适用：HS8145X6、B866-L1 等华为 ONT。
+适用：HS8145X6、B866-L1、HG8321R / WO-27s（联通定制）等。
 
-⚠ 状态：实验性。华为各版本固件差异大，以下流程基于公开资料整理，
-   未在真机验证。工具会把每一步的原始响应打印出来，便于按实际情况调整。
+⚠ 状态：实验性，未在真机验证。以下流程依据 issue #18 的实测报告
+（WO-27s / EchoLife HG8321R，V3R016C10S138）整理。
 
-已知事实（公开资料）：
-  * 电信版默认超管 telecomadmin / nE7jA%5m
-  * 移动版默认超管 CMCCAdmin / aDm8H%MdA
-  * Telnet 默认 root / adminHW，进入后常需 su 提权
-  * 部分固件需要在 Web「安全 → 设备访问控制」里显式开启 Telnet
+关键事实（来自该报告）：
+  * 联通系设备有**两套登录页**：`/` 是「用户账户」，`/cu.html` 是「管理员账户」。
+    超管账号在 `/` 上会返回「当前用户不允许登录」——这不是口令错误，是入口不对。
+  * 登录算法：POST `/asp/GetRandCount.asp` 取 token →
+    `PassWord=base64(明文)`，表单带 `x.X_HW_Token`，提交到 `/login.cgi`。
+  * `login.cgi` 成功与失败**都可能返回同一个 Waiting... 跳转页**，
+    不能据此判断成败，必须看登录后受保护页是否可读。
+  * 联通默认超管：`CUAdmin / CUAdmin`（在 /cu.html 上）。
+  * 该固件的 Web 层**没有**修改管理员口令的入口，只能装维/TR-069 下发；
+    口令被改且设备未注册时，「恢复默认配置」是最实际的兜底。
 """
 import base64
-import hashlib
 import re
 
 from .core import Http, Telnet, log
 
 MAX_ATTEMPTS = 3   # 多数设备连续错 3 次就会锁账号，必须克制
 
+# (账号, 口令, 对应登录入口)
 DEFAULT_ACCOUNTS = [
-    ("telecomadmin", "nE7jA%5m"),
-    ("CMCCAdmin", "aDm8H%MdA"),
-    ("telecomadmin", "admintelecom"),
-    ("root", "admin"),
+    ("CUAdmin", "CUAdmin", "/cu.html"),        # 联通
+    ("telecomadmin", "nE7jA%5m", "/cu.html"),  # 电信
+    ("CMCCAdmin", "aDm8H%MdA", "/"),           # 移动
+    ("telecomadmin", "admintelecom", "/"),
+    ("root", "admin", "/"),
 ]
 
-# 已知的 Telnet 开启入口（逐个尝试，命中即停）
+ENTRY_PATHS = [("/cu.html", ("管理员账户", "CtcApp")), ("/", ("用户账户", "ssmp"))]
+
+WAITING_MARKERS = ("Waiting...", "top.location.replace('/')")
+
 TELNET_ENDPOINTS = [
     "/onttelnet.cgi",
     "/enableTelnet.cgi",
@@ -36,98 +45,136 @@ TELNET_ENDPOINTS = [
 ]
 
 
+def _b64(s):
+    return base64.b64encode(s.encode()).decode()
+
+
 class HuaweiWeb:
     def __init__(self, host, port=80, timeout=8):
         self.base = "http://%s" % host if port in (80, None) else "http://%s:%d" % (host, port)
         self.host, self.port = host, port
         self.http = Http(self.base, timeout)
         self.attempts = 0
+        self.entry = None
 
+    # ── 指纹 ──
     def fingerprint(self):
-        html, st = self.http.get("/")
+        body, st = self.http.get("/")
         marks = {
-            "ssmp": "ssmp" in html.lower(),
-            "华为": "huawei" in html.lower() or "华为" in html,
-            "登录页": "login" in html.lower() or "密码" in html,
+            "ssmp": "ssmp" in (body or "").lower(),
+            "华为": "huawei" in (body or "").lower() or "华为" in (body or ""),
+            "管理员页": "管理员账户" in (body or ""),
         }
         log("PROBE", "GET / → %d，特征 %s" % (st, marks))
-        return html
+        return body
 
-    def login(self, user, pw, schemes=None):
-        """尝试华为常见登录方式，返回是否成功。
-
-        schemes 为 None 时依次尝试 plain/b64/sha256；传入列表可限制尝试次数。
-        """
-        page, _ = self.http.get("/")
-        token = ""
-        m = re.search(r'name="Frm_Logintoken"[^>]*value="([^"]*)"', page)
-        if m:
-            token = m.group(1)
-
-        if schemes is None:
-            schemes = [
-                ("plain", pw),
-                ("b64", base64.b64encode(pw.encode()).decode()),
-                ("sha256-b64", base64.b64encode(hashlib.sha256(pw.encode()).digest()).decode()),
-                ("sha256-hex", hashlib.sha256(pw.encode()).hexdigest()),
-            ]
-        for name, value in schemes:
-            if self.attempts >= MAX_ATTEMPTS:
-                log("WARN", "已尝试 %d 次，停止以免触发账号锁定" % self.attempts)
-                return False
-            self.attempts += 1
-            data = {
-                "UserName": user,
-                "PassWord": value,
-                "Language": "chinese",
-                "Frm_Logintoken": token,
-            }
+    # ── 入口探测 ──
+    def detect_entry(self):
+        """返回 (path, 类型)；类型为 admin / user / unknown。"""
+        for path, markers in ENTRY_PATHS:
             try:
-                body, st = self.http.post_form("/login.cgi", data)
-            except Exception as e:
-                log("DEBUG", "login.cgi 异常: %s" % e)
+                body, st = self.http.get(path)
+            except Exception:
                 continue
-            ok = st == 200 and ("用户名或密码" not in body) and ("error" not in body.lower()[:200])
-            log("AUTH", "%s/%s [%s] → %d %s" % (user, pw, name, st, "可能成功" if ok else "失败"))
-            if ok and self._logged_in():
-                return True
-        return False
+            if st != 200:
+                continue
+            hit = [m for m in markers if m in (body or "")]
+            if hit:
+                kind = "admin" if path == "/cu.html" else "user"
+                log("DATA", "登录入口 %s（%s，命中 %s）" % (path, kind, hit[0]))
+                self.entry = path
+                return path, kind
+        log("WARN", "未能识别登录页类型，默认使用 /")
+        self.entry = "/"
+        return "/", "unknown"
+
+    # ── 登录 ──
+    def _token(self):
+        try:
+            body, st = self.http.post("/asp/GetRandCount.asp", b"")
+            token = re.sub(r"\D", "", body or "")
+            if token:
+                return token
+        except Exception as e:
+            log("DEBUG", "GetRandCount 失败: %s" % e)
+        return ""
+
+    def login(self, user, pw, entry="/cu.html"):
+        """返回 ok / denied_entry / bad / unknown。"""
+        # 先访问对应入口页，建立会话上下文（/cu.html 与 / 的账号域不同）
+        try:
+            self.http.get(entry)
+        except Exception:
+            pass
+        token = self._token()
+        data = {
+            "UserName": user,
+            "PassWord": _b64(pw),
+            "Language": "chinese",
+            "x.X_HW_Token": token,
+        }
+        try:
+            body, st = self.http.post_form("/login.cgi", data)
+        except Exception as e:
+            log("WARN", "login.cgi 异常: %s" % e)
+            return "unknown"
+
+        if "当前用户不允许登录" in (body or ""):
+            log("AUTH", "%s 不允许从 %s 登录（入口不对，不计入失败次数）" % (user, entry))
+            return "denied_entry"
+
+        # login.cgi 成败同形，必须用受保护页判定
+        if self._logged_in():
+            log("AUTH", "%s / %s @ %s → 登录成功" % (user, pw, entry))
+            return "ok"
+        return "bad"
 
     def _logged_in(self):
-        try:
-            body, _ = self.http.get("/html/ssmp/common/status.asp")
-            return "login" not in body.lower()[:400]
-        except Exception:
-            return False
+        for probe in ("/CtcApp/preindex.asp", "/html/ssmp/common/status.asp"):
+            try:
+                body, st = self.http.get(probe)
+            except Exception:
+                continue
+            if st != 200:
+                continue
+            text = body or ""
+            if any(m in text for m in WAITING_MARKERS):
+                continue
+            if "登录" in text and len(text) < 800:
+                continue
+            return True
+        return False
 
+    # ── 批量尝试 ──
     def try_default_accounts(self):
-        """每个默认账号只试 1 次（明文），把 3 次机会留给 3 个账号。
-
-        若确认账号正确但编码方式不对，请用 -u/-P 显式指定，会走完整编码尝试。
-        """
-        log("INFO", "尝试默认账号，每账号 1 次（共 %d 次，超出会锁账号）" % MAX_ATTEMPTS)
-        for u, p in DEFAULT_ACCOUNTS:
+        log("INFO", "尝试默认账号（每账号 1 次，共 %d 次）" % MAX_ATTEMPTS)
+        for user, pw, entry in DEFAULT_ACCOUNTS:
             if self.attempts >= MAX_ATTEMPTS:
                 break
-            if self.login(u, p, schemes=[("plain", p)]):
-                log("DATA", "登录成功：%s / %s" % (u, p))
-                return u, p
-        log("WARN", "默认账号均失败；如确认账号，请用 -u/-P 指定以尝试编码变体")
+            self.attempts += 1
+            res = self.login(user, pw, entry)
+            if res == "ok":
+                log("DATA", "可用账号 %s / %s（入口 %s）" % (user, pw, entry))
+                return user, pw, entry
+            if res == "denied_entry":
+                self.attempts -= 1      # 入口不对不算口令失败
+                continue
+        log("WARN", "默认账号未成功；如确认账号，请用 -u/-P 指定")
         return None
 
+    # ── 开 Telnet ──
     def enable_telnet(self):
         for ep in TELNET_ENDPOINTS:
             try:
                 body, st = self.http.get(ep)
             except Exception as e:
-                log("DEBUG", "%s → 异常 %s" % (ep, e))
+                log("DEBUG", "%s → %s" % (ep, e))
                 continue
-            hit = st == 200 and len(body) < 2000
-            log("HTTP", "%s → %d %s" % (ep, st, ("（可能已开启）" if hit else "")))
-            if hit and ("success" in body.lower() or "成功" in body):
+            hit = st == 200 and len(body or "") < 2000
+            log("HTTP", "%s → %d %s" % (ep, st, "（可能已开启）" if hit else ""))
+            if hit and ("success" in (body or "").lower() or "成功" in (body or "")):
                 return True
-        log("WARN", "自动开启 Telnet 未成功：华为各版本入口差异大，"
-                    "请在 Web 界面「安全 → 设备访问控制」手动开启")
+        log("WARN", "自动开启 Telnet 未成功：请在 Web「安全 → 设备访问控制」手动开启")
         return False
 
 
@@ -149,7 +196,8 @@ SU_HINT = """
     > su
     password: <由设备序列号推算，各固件算法不同>
 
-序列号可从 Web「状态 → 设备信息」或设备背面标签读取。
-本工具不内置该推算算法（各版本差异大且无可靠公开实现），
-拿到 SN 后可在社区按型号查找对应的 shell 密码计算方式。
+补充（issue #18 实测，联通 WO-27s）：
+  * 该固件 Web 层没有「修改管理员口令」的入口，管理员口令只能装维/TR-069 下发
+  * 口令被改且设备未注册时，可用普通账号点「恢复默认配置」：
+    约 65 秒重启，私有配置丢失、Telnet 关闭，但 CUAdmin 回到出厂默认
 """
