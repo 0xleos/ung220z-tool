@@ -15,6 +15,15 @@
 #      报错 'invalid use of incomplete typedef ASN1_IA5STRING'）
 set -euo pipefail
 
+if [ "$(id -u)" -eq 0 ]; then
+    echo "不要用 sudo 运行本脚本。它会在需要时自己调用 sudo，"
+    echo "以 root 运行会导致 buildozer 装到 /root/.local，与构建用的 HOME 不一致。"
+    echo
+    echo "正确用法：  bash dist/android/build-apk.sh"
+    exit 1
+fi
+
+SUDO="sudo"
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 REAL_HOME="$HOME"
 BUILD="${BUILD_ROOT:-$HOME/ont-apk-build}"
@@ -22,8 +31,8 @@ APP="$BUILD/apk"
 P4A="$APP/.buildozer/android/platform/python-for-android"
 
 echo "==> 1/6 安装系统依赖"
-sudo pacman -S --needed --noconfirm \
-    git zip unzip openjdk-17-jdk autoconf automake libtool pkgconf cmake ccache \
+$SUDO pacman -S --needed --noconfirm \
+    git zip unzip jdk17-openjdk autoconf automake libtool pkgconf cmake ccache \
     libffi openssl python-pip
 
 echo "==> 2/6 安装 buildozer（用户级）"
