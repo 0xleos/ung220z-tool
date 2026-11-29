@@ -55,6 +55,12 @@ def cmd_probe(a):
             verdict.append("unionman")
         if "fiberhome" in low or "fhdata" in low:
             verdict.append("fiberhome")
+        if "cgi-bin/luci" in low or "luci-static" in low:
+            verdict.append("luci")
+            log("DATA", "  特征：LuCI（电信天翼网关常见，原生界面多在 8080）")
+        if "mini web server" in low and "zte" in low:
+            verdict.append("zte(mini)")
+            log("DATA", "  特征：中兴 Mini web server（可能无 telnet.gch）")
         try:
             wf, wst = h.post("/webFac", "SendSq.gch", raw=False)
             log("DATA", "  /webFac → %s" % wst)
@@ -71,6 +77,12 @@ def cmd_probe(a):
     elif any("fiberhome" in v for v in verdict):
         family = "fiberhome"
     log("INFO", "判定家族：%s" % family)
+    if "luci" in verdict:
+        log("HINT", "这是电信天翼网关的 LuCI 界面，中兴原生界面通常在 :8080：")
+        log("HINT", "  python3 -m ontkit zte -H %s -p 8080 -u useradmin" % a.host)
+        return 0
+    if "zte(mini)" in verdict and family == "unknown":
+        log("WARN", "中兴 Mini web server 但没有 .gch 特征，可能是不带 telnet.gch 的定制固件")
     if family == "unknown":
         log("WARN", "未匹配到已知光猫框架：可能是路由器、或非常规定制的固件")
         log("INFO", "可以手工试一遍：python3 -m ontkit zte -H %s -p 8080 --mode factory" % a.host)
@@ -161,6 +173,7 @@ def cmd_huawei(a):
         got = w.try_default_accounts()
     if not got:
         log("WARN", "Web 未登录成功，后续步骤可能受限")
+        log("HINT", "联通/部分华为定制版的管理入口是 http://%s/cu.html（不是 /），可先试这个" % a.host)
 
     if a.mode in ("web", "both"):
         w.enable_telnet()
