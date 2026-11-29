@@ -262,6 +262,15 @@ issue #18 对联通 WO-27s（EchoLife HG8321R，V3R016C10S138）的实测结论�
 | HG6042A1 | 📄 公开案例 | **烽火**：`/cgi-bin/telnetenable.cgi?telnetenable=1&key=<MAC>`，登录 `admin/Fh@<MAC后6位>`，`load_cli factory` → `show admin_pwd` | [阿凡博客](https://blog.iafan.com/post-6.html) |
 | GM232 | 📄 公开案例 | `telnet.gch` **必须把 `%` 编码成 `%25`**；Telnet 口令在 `config.bin` 备份里（RouterPassView 搜 `TS_UPwd`） | [萝卜头论坛](https://bbs.luobotou.org/forum.php?mod=viewthread&tid=49623) |
 | UNP720Z | ⚠️ 未验证 | 仅知 `telnet.gch` 成功但 Telnet 账号不同 | issue 反馈 |
+| ZXHN F7615UV3b | ⚠️ 未验证 | 中兴，联通定制 | `models/f7615uv3b.py` |
+| ZXHN F673AV9a | ⚠️ 未验证 | 中兴，移动定制 | `models/f673av9a.py` |
+| ZXHN F650 | ⚠️ 未验证 | 中兴，天翼网关（80 LuCI / 8080 原生） | `models/f650.py` |
+| ZXHN G7611V2 | ⚠️ 未验证 | 中兴 FTTR | `models/g7611v2.py` |
+| GS3202 | ⚠️ 未验证 | 中兴 + 吉比特（移动） | `models/gs3202.py` |
+| 烽火 HG6543C1 | 📄 公开案例 | 烽火，`telnetenable.cgi?key=<MAC>` | `models/hg6543c1.py` |
+| 九联 UNG953H-S | 📄 公开案例 | HSAN webcmcc，DH 会话密钥 | `models/ung953h_s.py` |
+| 创维 DT741-csf | ❌ 未知 | 家族未确认，先 probe | `models/dt741_csf.py` |
+| 联通 SG631V | ❌ 未知 | 无公开资料，先 probe | `models/sg631v.py` |
 | SK-D740L | ❌ 无资料 | 仅知 23 端口未开 | issue 反馈 |
 
 ### 关于 `%` 的坑（重要）
