@@ -26,6 +26,38 @@ models/             # 按型号的入口脚本（自动补默认端口）
 ├── ung853h.py  h3_2.py  g7615.py  hs8145x6.py  b866l1.py
 ```
 
+## 一条命令搞定：自动识别 + 分发
+
+现在只需要跑 `ung220z.py`，它会先探测固件家族，再调用对应引擎：
+
+```bash
+python3 ung220z.py
+```
+
+```
+① 光猫地址 [192.168.1.1]:
+[..] DATA   设备家族 → zte（中兴 .gch 框架）
+[..] INFO   使用中兴 .gch 引擎
+② 用户名 [user]:
+③ 密码（输入时不显示）
+```
+
+| 识别结果 | 走的引擎 | 需要输入 |
+|---|---|---|
+| `zte` | `telnet.gch` → Telnet → `sidbg` 解密 | 用户名 + 密码 |
+| `fiberhome` | `telnetenable.cgi?key=<MAC>` → `admin/Fh@<MAC后6位>` | MAC |
+| `huawei` | 探测 `/cu.html` 与 `/` → 登录 | 可选，不填走默认口令表 |
+| `hsan` | HSAN webcmcc 引擎（DH 会话密钥） | 无 |
+| `unknown` | **不处理** | — |
+
+识别不出家族时直接退出（退出码 9）：
+
+```
+[..] DATA   设备家族 → unknown（未匹配已知框架）
+[..] WARN   目前不支持该设备：未识别出固件家族
+[..] HINT   进一步定位：python3 -m ontkit probe -H 192.168.1.1
+```
+
 ## 工作流程
 
 ```
