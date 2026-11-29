@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """命令行入口：probe / zte / huawei。"""
 import argparse
+import os
 import re
 import socket
 import sys
@@ -96,6 +97,8 @@ def cmd_zte(a):
     from . import zte_factory, zte_web
 
     log("INFO", "中兴系流程  目标 %s:%d" % (a.host, a.port))
+    if a.mode in ("factory", "both") and a.factory_pass == "nE7jA%5m":
+        log("WARN", "正在使用厂商默认工厂口令；若设备已改，请用 --factory-pass 或环境变量 UNG220Z_FACTORY_PASS")
 
     telnet_user = telnet_pw = None
     if a.mode in ("factory", "both"):
@@ -234,8 +237,12 @@ def main(argv=None):
     z.add_argument("-p", "--port", type=int, default=8080)
     z.add_argument("-u", "--user", default="user", help="Web 普通账号")
     z.add_argument("-P", "--password", default="", help="Web 密码")
-    z.add_argument("--factory-user", default="telecomadmin")
-    z.add_argument("--factory-pass", default="nE7jA%5m")
+    z.add_argument("--factory-user",
+                   default=os.environ.get("UNG220Z_FACTORY_USER", "telecomadmin"),
+                   help="工厂模式账号（默认 telecomadmin，可用 UNG220Z_FACTORY_USER 覆盖）")
+    z.add_argument("--factory-pass",
+                   default=os.environ.get("UNG220Z_FACTORY_PASS", "nE7jA%5m"),
+                   help="工厂模式口令（厂商默认值，可用 UNG220Z_FACTORY_PASS 覆盖）")
     z.add_argument("--mode", choices=["factory", "web", "both"], default="both")
     z.add_argument("--limit", type=int, default=0)
     z.add_argument("--telnet-port", type=int, default=23)
