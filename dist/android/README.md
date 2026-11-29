@@ -1,0 +1,161 @@
+# Android 使用说明
+
+⚠️ 本目录**没有可直接安装的 APK**——构建 APK 需要 Android SDK / Gradle，
+而生成它的机器上都没有。下面给两条可行路径。
+
+---
+
+## 路线 A：Termux（推荐，5 分钟可用）
+
+不需要 APK，直接在手机上跑同一套 Python 代码。
+
+**1. 装 Termux**
+
+从 F-Droid 安装（Google Play 的版本已停止更新）：
+https://f-droid.org/packages/com.termux/
+
+**2. 装 Python 和依赖**
+
+```bash
+pkg update && pkg upgrade -y
+pkg install -y python git
+pkg install -y openssl          # root 口令比对要用
+```
+
+**3. 拿代码**
+
+```bash
+git clone https://github.com/Hut-hzf/ung220z-tool.git
+cd ung220z-tool
+pip install cryptography
+```
+
+**4. 跑**
+
+```bash
+python ung220z.py
+```
+
+注意事项：
+
+- 手机需连着光猫的 WiFi，且光猫网段是 `192.168.1.x`
+- Termux 里 `ip` 命令不可用，脚本里的 `probe_port` 用的是 socket，不受影响
+- `webbrowser` 在 Termux 里不可用，加 `--no-browser`
+- 存放日志的目录要可写，`cd ~` 后再跑最稳
+
+```bash
+python ung220z.py --no-browser
+```
+
+---
+
+## 路线 B：打包成 APK（Chaquopy）
+
+Chaquopy 让 Android 应用内嵌 CPython，可以把 `ung220z.py` 直接打进 APK 里跑。
+需要 **Android Studio + JDK 17 + Android SDK**，约 2 GB 下载。
+
+### 目录结构
+
+```
+MyApp/
+├── settings.gradle
+├── build.gradle
+└── app/
+    ├── build.gradle
+    └── src/main/
+        ├── AndroidManifest.xml
+        ├── java/com/example/ont/MainActivity.java
+        └── python/
+            ├── ung220z.py
+            ├── ontkit/
+            ├── ung953h1.py
+            └── main.py
+```
+
+### settings.gradle
+
+```gradle
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+    repositories { google(); mavenCentral() }
+}
+rootProject.name = "OntTool"
+include ":app"
+```
+
+### build.gradle（项目级）
+
+```gradle
+plugins {
+    id 'com.android.application' version '8.5.0' apply false
+    id 'com.chaquo.python' version '15.0.1' apply false
+}
+```
+
+### app/build.gradle
+
+```gradle
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+android {
+    namespace 'com.example.ont'
+    compileSdk 34
+    defaultConfig {
+        applicationId "com.example.ont"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+        ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version "3.11"
+        pip {
+            install "cryptography"
+        }
+    }
+}
+```
+
+### src/main/python/main.py
+
+```python
+import sys
+import ung220z
+
+def run(argv):
+    """供 Java 调用：返回退出码。"""
+    sys.argv = ["ung220z.py"] + argv
+    return ung220z.main()
+```
+
+### MainActivity.java（要点）
+
+```java
+Python py = Python.getInstance();
+PyObject mod = py.getModule("main");
+int rc = mod.callAttr("run", new String[]{"-i", "192.168.1.1", "--no-browser"}).toInt();
+```
+
+注意：主线程不能直接跑网络请求，用 `ExecutorService` 在后台线程执行，
+再 `runOnUiThread` 更新界面。
+
+### 必须处理的两件事
+
+1. **网络权限**：`AndroidManifest.xml` 里加 `<uses-permission android:name="android.permission.INTERNET"/>`，
+   并且 **Android 9+ 禁止明文 HTTP**，需要 `android:usesCleartextTraffic="true"`，否则连光猫的 80 端口会失败。
+2. **前台服务/唤醒锁**：抓取过程可能持续十几秒，息屏会断开，建议用前台 Service 或 `WakeLock`。
+
+### 现实评估
+
+这套打包**没有验证过**（本机无 Android SDK）。Chaquopy 对 `cryptography` 这类带 C 扩展的包
+需要提供对应 ABI 的 wheel，`arm64-v8a` 一般没问题，`armeabi-v7a` 可能要降版本。
+如果只是想用，**路线 A 更省事**——Termux 就是完整的 Linux 环境，代码一行都不用改。

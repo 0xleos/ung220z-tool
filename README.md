@@ -12,10 +12,24 @@
 
 这类光猫的 Web 管理页基于 `.gch` CGI 框架，登录口令由 TR-069 定期轮换，普通用户拿到的密码往往几天就失效。本工具走 Telnet 通道，直接读取设备配置库，拿到**当下有效**的全部凭据。
 
+## 运行方式
+
+| 平台 | 方式 |
+|---|---|
+| Windows | 双击 `dist/windows/run.bat`；或运行 `dist/windows/build_exe.bat` 打包成 exe |
+| Linux / macOS | `python3 ung220z.py` |
+| Android | 用 Termux 直接跑（见 `dist/android/README.md`）；或按 Chaquopy 方案自行打包 APK |
+
+打包说明：PyInstaller 不能跨平台编译，所以没有现成的 `.exe` 提交在仓库里；
+`build_exe.bat` 需要在 Windows 上执行一次，产物是 `dist\ung220z.exe`。
+
 ## 目录结构
 
 ```
-ung220z.py          # 主脚本：UNG220Z 一键提权 + 提凭据
+ung220z.py          # 主脚本：自动识别家族 + 分发
+dist/               # 打包产物
+├── windows/        #   run.bat / build_exe.bat / 说明
+└── android/        #   Termux 与 Chaquopy 方案说明
 ontkit/             # 多厂商适配包
 ├── cli.py          #   probe / zte / huawei 三个子命令
 ├── zte_factory.py  #   中兴 webFac 工厂模式（AES-ECB 协议）

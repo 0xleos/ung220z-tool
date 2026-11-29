@@ -2,3 +2,7 @@
 __pycache__/
 *.pyc
 ung220z_*.log
+build/
+dist/*.exe
+*.spec
+.venv/
