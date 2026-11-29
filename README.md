@@ -17,7 +17,8 @@
 | 平台 | 方式 |
 |---|---|
 | Windows | 双击 `dist/windows/run.bat`；或运行 `dist/windows/build_exe.bat` 打包成 exe |
-| Linux / macOS | `python3 ung220z.py` |
+| Arch / LainOS | `dist/linux/run.sh`（会自动检查 python 与 openssl） |
+| Linux / macOS | `python3 ung220z.py`，或 `dist/linux/run.sh` |
 | Android | 用 Termux 直接跑（见 `dist/android/README.md`）；或按 Chaquopy 方案自行打包 APK |
 
 打包说明：PyInstaller 不能跨平台编译，所以没有现成的 `.exe` 提交在仓库里；

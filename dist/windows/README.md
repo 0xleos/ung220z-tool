@@ -27,3 +27,30 @@
 | 双击后窗口一闪而过 | 用 `run.bat` 而不是直接双击 `.py` |
 | exe 被杀毒软件拦截 | PyInstaller 单文件会自解压，属常见误报，可加白名单 |
 | 中文乱码 | `run.bat` 已 `chcp 65001`；若仍乱码，把终端字体改为 UTF-8 |
+
+## 附：在 Arch Linux 上交叉构建 exe（wine 方案）
+
+如果手上只有 Linux（例如 LainOS / Arch），可以在 wine 里跑 Windows 版 Python 来打包：
+
+```bash
+sudo pacman -S --needed wine winetricks
+
+# 准备 Windows 版 Python（选择 3.11 embed 或安装版）
+mkdir -p ~/wine-py && cd ~/wine-py
+curl -LO https://www.python.org/ftp/python/3.11.9/python-3.11.9-amd64.exe
+wine python-3.11.9-amd64.exe /quiet InstallAllUsers=0 PrependPath=1
+
+# 在 wine 的 Python 里装 PyInstaller
+wine ~/.wine/drive_c/users/$USER/AppData/Local/Programs/Python/Python311/python.exe -m pip install pyinstaller cryptography
+
+# 打包
+cd /path/to/ung220z-tool
+wine ~/.wine/drive_c/users/$USER/AppData/Local/Programs/Python/Python311/python.exe -m PyInstaller --onefile --name ung220z ^
+     --collect-submodules ontkit ung220z.py
+```
+
+注意事项：
+
+- 体积大（wine 约 700MB）、耗时长，且 wine 下的 PyInstaller 偶有兼容问题
+- **不如直接在 Windows 上双击 `build_exe.bat` 稳妥**
+- 产物同样在 `dist/ung220z.exe`

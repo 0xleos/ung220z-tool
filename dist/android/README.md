@@ -159,3 +159,37 @@ int rc = mod.callAttr("run", new String[]{"-i", "192.168.1.1", "--no-browser"}).
 这套打包**没有验证过**（本机无 Android SDK）。Chaquopy 对 `cryptography` 这类带 C 扩展的包
 需要提供对应 ABI 的 wheel，`arm64-v8a` 一般没问题，`armeabi-v7a` 可能要降版本。
 如果只是想用，**路线 A 更省事**——Termux 就是完整的 Linux 环境，代码一行都不用改。
+
+---
+
+## 附：在 Arch Linux 上构建 APK
+
+本机没有 Android SDK，且 `sudo` 需要密码，所以**我没有执行这些步骤**，仅给出命令：
+
+### 方案 1：buildozer（python-for-android）
+
+```bash
+sudo pacman -S --needed python-pip openjdk-17-jdk unzip zip
+pip install --user buildozer cython
+
+mkdir -p ~/apk && cd ~/apk
+# 需要一个 main.py 入口（调用 ung220z.main），以及 buildozer.spec
+buildozer -v android debug
+```
+
+- 会自动下载 Android SDK + NDK（**约 4~6 GB**），首次编译 20~40 分钟
+- 磁盘只剩 8.5 GB，**可能不够**，建议先清理或挂载外置盘
+
+### 方案 2：Android Studio + Chaquopy
+
+```bash
+sudo pacman -S --needed jdk-openjdk
+# Android Studio 从官网或 AUR 安装（android-studio）
+```
+
+然后用上面「路线 B」的 Gradle 配置建工程，`./gradlew assembleDebug`。
+
+### 现实建议
+
+手机上只是「临时用一下」，**Termux 是成本最低的**（路线 A）：不用打包、不用 SDK，
+`pkg install python` 之后直接跑，代码一行都不用改。
