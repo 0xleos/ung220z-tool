@@ -197,6 +197,38 @@ issue #18 对联通 WO-27s（EchoLife HG8321R，V3R016C10S138）的实测结论�
 **兜底**：若超管口令已被改、设备又未注册，可用普通账号在
 `管理 → 设备管理 → 恢复默认配置` 复位（约 65 秒重启，私有配置丢失、Telnet 关闭）。
 
+## 中兴系固化 Telnet（以 G7611V2 为例）
+
+恩山 G7611V2 实测（广西移动，`V3.0.6P2T1`）的完整命令集，已内置到
+`ontkit zte --enable-telnet`：
+
+```
+sendcmd 1 DB set TelnetCfg 0 Lan_Enable 1
+sendcmd 1 DB set TelnetCfg 0 TSLan_UName <用户>
+sendcmd 1 DB set TelnetCfg 0 TSLan_UPwd  <口令>
+sendcmd 1 DB set TelnetCfg 0 Max_Con_Num 99
+sendcmd 1 DB set TelnetCfg 0 ExitTime 999999
+sendcmd 1 DB set TelnetCfg 0 CloseServerTime 9999999
+sendcmd 1 DB set TelnetCfg 0 Lan_EnableAfterOlt 1
+sendcmd 1 DB set TelnetCfg 0 InitSecLvl 3
+sendcmd 1 DB save
+```
+
+```bash
+python3 models/g7611v2.py -H 192.168.1.1 --mode factory --enable-telnet
+```
+
+只设 `Lan_Enable` 是不够的——`ExitTime` / `CloseServerTime` / `Lan_EnableAfterOlt`
+不设，重启或 OLT 下发后 Telnet 又会被关掉。
+
+改超管账号（会改变设备凭据，先记录原值）：
+
+```bash
+python3 models/g7611v2.py -H 192.168.1.1 --mode factory --set-admin 'CMCCAdmin:aDm8H%MdA'
+```
+
+对应 `sendcmd 1 DB set DevAuthInfo 0 User/Pass` + `sendcmd 1 DB save`。
+
 ## 修复记录
 
 ### v1.2

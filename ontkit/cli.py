@@ -125,9 +125,20 @@ def cmd_zte(a):
     if telnet_user and a.enable_telnet:
         try:
             zte_factory.enable_permanent_telnet(a.host, telnet_user, telnet_pw, a.telnet_port)
-            log("INFO", "已写入 TelnetCfg（root/Zte521，开机自启）")
+            log("INFO", "已固化 TelnetCfg（重启后仍可用，且不会被 OLT 关闭）")
         except Exception as e:
             log("WARN", "永久 Telnet 失败：%s" % e)
+
+    if a.set_admin and telnet_user:
+        user_part, _, pass_part = a.set_admin.partition(":")
+        if not user_part or not pass_part:
+            log("WARN", "--set-admin 格式应为 USER:PASS")
+        else:
+            try:
+                zte_factory.set_super_admin(a.host, telnet_user, telnet_pw,
+                                            user_part, pass_part, a.telnet_port)
+            except Exception as e:
+                log("WARN", "设置超管失败：%s" % e)
 
     if telnet_user and a.extract:
         t = Telnet(a.host, a.telnet_port)
@@ -267,6 +278,8 @@ def main(argv=None):
     z.add_argument("--telnet-port", type=int, default=23)
     z.add_argument("--enable-telnet", action="store_true", help="写入 TelnetCfg 使 Telnet 自启")
     z.add_argument("--extract", action="store_true", help="解密配置并提取凭据")
+    z.add_argument("--set-admin", metavar="USER:PASS",
+                   help="把超管账号（DevAuthInfo 0）改为指定值，会改变设备凭据")
     z.set_defaults(func=cmd_zte)
 
     fh = sub.add_parser("fiberhome", help="烽火系：用 MAC 开 Telnet 并读超密")

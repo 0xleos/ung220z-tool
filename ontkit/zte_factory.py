@@ -273,17 +273,26 @@ class Factory:
         return user, pw
 
 
-def enable_permanent_telnet(ip, user, pw, port=23):
-    """登录 telnet 后写入 TelnetCfg，使 Telnet 开机自启。"""
+def enable_permanent_telnet(ip, user, pw, port=23, telnet_user="admin", telnet_pw="admin"):
+    """登录 telnet 后固化 TelnetCfg，使 Telnet 开机自启且不被 OLT 关闭。
+
+    命令集参考恩山 G7611V2 实测（广西移动 V3.0.6P2T1）：
+    除 Lan_Enable 外还要设 ExitTime / CloseServerTime / Lan_EnableAfterOlt，
+    否则重启或 OLT 下发后又会关闭。
+    """
     t = Telnet(ip, port)
     if not t.login(user, [pw]):
         t.close()
         raise RuntimeError("Telnet 登录失败")
     cmds = [
+        "sendcmd 1 DB p TelnetCfg",
         "sendcmd 1 DB set TelnetCfg 0 Lan_Enable 1",
-        "sendcmd 1 DB set TelnetCfg 0 TSLan_UName root",
-        "sendcmd 1 DB set TelnetCfg 0 TSLan_UPwd Zte521",
-        "sendcmd 1 DB set TelnetCfg 0 Max_Con_Num 3",
+        "sendcmd 1 DB set TelnetCfg 0 TSLan_UName %s" % telnet_user,
+        "sendcmd 1 DB set TelnetCfg 0 TSLan_UPwd %s" % telnet_pw,
+        "sendcmd 1 DB set TelnetCfg 0 Max_Con_Num 99",
+        "sendcmd 1 DB set TelnetCfg 0 ExitTime 999999",
+        "sendcmd 1 DB set TelnetCfg 0 CloseServerTime 9999999",
+        "sendcmd 1 DB set TelnetCfg 0 Lan_EnableAfterOlt 1",
         "sendcmd 1 DB set TelnetCfg 0 InitSecLvl 3",
         "sendcmd 1 DB save",
     ]
@@ -292,4 +301,27 @@ def enable_permanent_telnet(ip, user, pw, port=23):
         t.send(c)
         t.read_for(0.5)
     t.close()
+    return True
+
+
+def set_super_admin(ip, user, pw, new_user, new_pass, port=23):
+    """把 DevAuthInfo 0（超管账号）改成指定用户名/口令，并保存。
+
+    ⚠ 会改变设备登录凭据，请先记录原值。
+    """
+    t = Telnet(ip, port)
+    if not t.login(user, [pw]):
+        t.close()
+        raise RuntimeError("Telnet 登录失败")
+    cmds = [
+        "sendcmd 1 DB set DevAuthInfo 0 User %s" % new_user,
+        "sendcmd 1 DB set DevAuthInfo 0 Pass %s" % new_pass,
+        "sendcmd 1 DB save",
+    ]
+    for c in cmds:
+        log("SHELL", c)
+        t.send(c)
+        t.read_for(0.5)
+    t.close()
+    log("DATA", "超管账号已改为 %s / %s（重启后生效）" % (new_user, new_pass))
     return True
