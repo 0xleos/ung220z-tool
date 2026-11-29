@@ -261,6 +261,21 @@ python3 models/g7611v2.py -H 192.168.1.1 --mode factory --set-admin 'CMCCAdmin:a
 
 对应 `sendcmd 1 DB set DevAuthInfo 0 User/Pass` + `sendcmd 1 DB save`。
 
+## 安全说明
+
+本工具会在你的设备上执行命令，因此对输入和网络行为做了几处约束：
+
+| 风险 | 处理 |
+|---|---|
+| 拼进设备 shell 的参数（Telnet 用户名/口令、`--set-admin`）被注入 `; & \| $ ` 等字符 | 只接受 `[A-Za-z0-9._%#@!^*()+=-]`，长度 1~64，不符直接报错 |
+| 设备返回 302 指向第三方，把 URL 里的口令带出去 | 只允许同主机重定向，跨主机直接拦截并告警 |
+| 日志文件含明文口令 | 以 `0600` 创建；`.gitignore` 排除 `*.log` |
+| 设备上残留解密后的配置 | `finally` 中 `rm -f /tmp/debug-decry-cfg` |
+| 反复试错被锁账号 | 华为/中兴登录尝试上限 3 次，超限即停 |
+
+已知但不处理：`--set-admin` 会修改设备凭据且不可回滚，属于使用者主动行为；`crack_root`
+会调用 `openssl passwd`，口令短暂出现在进程参数里（本机 root 可见）。
+
 ## 修复记录
 
 ### v1.2

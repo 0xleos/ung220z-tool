@@ -65,6 +65,18 @@ AES_KEY_POOL_RERAND = bytes([
 
 MOD, EXP = 0x9E9, 0x4F8 - 1   # 2537, 1271
 
+# 允许写进设备 shell 的字符集：排除 ; & | ` $ ' " 空格 换行 反斜杠 等
+_SAFE_VALUE = re.compile(r"^[A-Za-z0-9._%#@!^*()+=\-]{1,64}$")
+
+
+def _check_value(name, value):
+    """校验将要拼进 sendcmd 的值，避免命令注入/截断。"""
+    if not _SAFE_VALUE.match(value or ""):
+        raise ValueError(
+            "%s 含有不安全字符（只允许字母数字与 ._%%#@!^*()+=- ，长度 1~64）：%r"
+            % (name, value))
+    return value
+
 
 # ─────────────────────────── 加解密 ───────────────────────────
 def _pad(b):
@@ -280,6 +292,8 @@ def enable_permanent_telnet(ip, user, pw, port=23, telnet_user="admin", telnet_p
     除 Lan_Enable 外还要设 ExitTime / CloseServerTime / Lan_EnableAfterOlt，
     否则重启或 OLT 下发后又会关闭。
     """
+    _check_value("Telnet 用户名", telnet_user)
+    _check_value("Telnet 口令", telnet_pw)
     t = Telnet(ip, port)
     if not t.login(user, [pw]):
         t.close()
@@ -309,6 +323,8 @@ def set_super_admin(ip, user, pw, new_user, new_pass, port=23):
 
     ⚠ 会改变设备登录凭据，请先记录原值。
     """
+    _check_value("超管用户名", new_user)
+    _check_value("超管口令", new_pass)
     t = Telnet(ip, port)
     if not t.login(user, [pw]):
         t.close()

@@ -65,6 +65,20 @@ def pad(s, width):
 # ─────────────────────────────── HTTP ───────────────────────────────
 _CHARSET_RE = re.compile(r"charset=([A-Za-z0-9_-]+)", re.I)
 
+class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
+    """拒绝跨主机重定向，避免把带凭据的 URL 转发到第三方。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        old = urllib.parse.urlparse(req.full_url)
+        new = urllib.parse.urlparse(newurl)
+        if (new.scheme, new.hostname, new.port) != (old.scheme, old.hostname, old.port):
+            raise urllib.error.HTTPError(
+                newurl, code, "拒绝跨主机重定向（可能泄露凭据）", headers, fp)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_SameHostRedirect)
+
 
 def _decode(raw, ctype=""):
     """光猫页面常为 GBK：先按响应头 charset，再 utf-8 → gbk → gb18030 回退。"""
@@ -84,9 +98,12 @@ def _decode(raw, ctype=""):
 def http_get(url, timeout=8):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 Chrome/120"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _OPENER.open(req, timeout=timeout) as r:
             return _decode(r.read(), r.headers.get("Content-Type", ""))
     except urllib.error.HTTPError as e:
+        if "重定向" in str(getattr(e, "msg", "")):
+            log("WARN", "已拦截跨主机重定向（可能把凭据转发到第三方）")
+            return ""
         # 部分固件用 4xx 返回正常页面，body 依然有效
         return _decode(e.read() or b"", (e.headers or {}).get("Content-Type", ""))
 
@@ -96,7 +113,7 @@ def http_post(url, data, timeout=8):
                                  headers={"User-Agent": "Mozilla/5.0 Chrome/120",
                                           "Referer": url})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _OPENER.open(req, timeout=timeout) as r:
             return r.status, _decode(r.read(), r.headers.get("Content-Type", ""))
     except urllib.error.HTTPError as e:
         return e.code, _decode(e.read() or b"", (e.headers or {}).get("Content-Type", ""))
@@ -452,7 +469,8 @@ class WebSession:
     def __init__(self, ip):
         self.base = "http://%s/" % ip
         self.cj = http.cookiejar.CookieJar()
-        self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.cj))
+        self.op = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(self.cj), _SameHostRedirect)
         self.op.addheaders = [("User-Agent", "Mozilla/5.0 Chrome/120"), ("Referer", self.base)]
 
     def get(self, path, timeout=8):
