@@ -591,7 +591,11 @@ def run_fiberhome(ip, a):
     except ImportError:
         log("WARN", "缺少 ontkit 目录，无法处理烽火设备")
         return 8
-    mac = input("② 光猫 MAC（背面标签，如 AA:BB:CC:DD:EE:FF）: ").strip()
+    try:
+        mac = input("② 光猫 MAC（背面标签，如 AA:BB:CC:DD:EE:FF）: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        log("WARN", "未读取到 MAC，退出")
+        return 1
     if not mac:
         log("WARN", "未提供 MAC，退出")
         return 1
@@ -613,8 +617,12 @@ def run_huawei(ip, a):
         log("WARN", "缺少 ontkit 目录，无法处理华为设备")
         return 8
     w = huawei.HuaweiWeb(ip)
-    w.fingerprint()
-    entry, kind = w.detect_entry()
+    try:
+        w.fingerprint()
+        entry, kind = w.detect_entry()
+    except Exception as e:
+        log("WARN", "华为设备探测失败：%s" % e)
+        return 1
     got = None
     if a.user and a.password and w.login(a.user, a.password, entry) == "ok":
         got = (a.user, a.password, entry)
@@ -638,6 +646,9 @@ def run_hsan(ip, a):
     try:
         sys.argv = ["ung953h1.py", "-i", ip]
         return ung953h1.main()
+    except Exception as e:
+        log("WARN", "HSAN 流程异常：%s" % e)
+        return 1
     finally:
         sys.argv = old
 
