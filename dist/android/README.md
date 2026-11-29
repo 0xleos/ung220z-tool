@@ -193,3 +193,35 @@ sudo pacman -S --needed jdk-openjdk
 
 手机上只是「临时用一下」，**Termux 是成本最低的**（路线 A）：不用打包、不用 SDK，
 `pkg install python` 之后直接跑，代码一行都不用改。
+
+---
+
+## 已知编译坑：OpenSSL 4 与老 Python 不兼容
+
+Arch 系发行版的 `openssl` 已是 4.x，而 Python 3.12/3.13 的 `Modules/_ssl.c` 仍在访问
+OpenSSL 4 已隐藏的结构体字段，`hostpython3` 编译会报：
+
+```
+error: invalid use of incomplete typedef 'ASN1_IA5STRING'
+```
+
+系统里同时装有 `openssl-3`（头文件 `/usr/include/openssl-3`，库 `/usr/lib/openssl-3`），
+构建时指向它即可。`build-apk.sh` 已自动处理；手动构建时加：
+
+```bash
+export CPATH=/usr/include/openssl-3
+export LIBRARY_PATH=/usr/lib/openssl-3
+export LDFLAGS=-L/usr/lib/openssl-3
+```
+
+若没有该目录：`sudo pacman -S openssl-3`。
+
+## 其他已绕过的坑（脚本内已固化）
+
+| # | 现象 | 处理 |
+|---|---|---|
+| 1 | git clone 报 TLS EOF | `insteadOf` 走 SSH，并把 `.gitconfig` 复制到新 HOME |
+| 2 | p4a 下载得到 0 字节包 | 改用 `curl -fsSL` |
+| 3 | GitHub release 超时 | `P4A_URL_PROXY=https://gh-proxy.com` |
+| 4 | Python 3.14 编不过 | 配方固定 3.12.8 |
+| 5 | libjxl 依赖 skia.googlesource.com | 打桩跳过（SUPPORT_JXL 默认 false） |

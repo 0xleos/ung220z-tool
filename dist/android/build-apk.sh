@@ -11,6 +11,8 @@
 #   4. python3 配方固定 3.12.8（3.14 的 hostpython 编译失败）
 #   5. SDL2_image 的 libjxl 子模块打桩（它依赖 skia.googlesource.com，国内不可达；
 #      且 SUPPORT_JXL 默认 false，本来就不需要）
+#   6. 编译 hostpython 时指向 openssl-3（Arch 的 openssl 4.x 与老 Python 的 _ssl.c 不兼容，
+#      报错 'invalid use of incomplete typedef ASN1_IA5STRING'）
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -46,6 +48,17 @@ CFG
 
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
 export PATH="$HOME/.local/bin:$JAVA_HOME/bin:$PATH"
+if [ -d /usr/include/openssl-3 ]; then
+    # Arch 默认 openssl 是 4.x，Python 3.12 的 _ssl.c 编不过；系统里另有 openssl-3
+    export CPATH="/usr/include/openssl-3${CPATH:+:$CPATH}"
+    export LIBRARY_PATH="/usr/lib/openssl-3${LIBRARY_PATH:+:$LIBRARY_PATH}"
+    export LDFLAGS="-L/usr/lib/openssl-3${LDFLAGS:+ $LDFLAGS}"
+    echo "    openssl-3 已就绪：使用 /usr/include/openssl-3 编译 hostpython"
+else
+    echo "    警告：未找到 /usr/include/openssl-3；若 hostpython 编译报 ASN1_IA5STRING，"
+    echo "          请安装 openssl-3（sudo pacman -S openssl-3）"
+fi
+
 export P4A_URL_PROXY="${P4A_URL_PROXY:-https://gh-proxy.com}"
 export P4A_USE_CURL=1
 export PIP_BREAK_SYSTEM_PACKAGES=1
